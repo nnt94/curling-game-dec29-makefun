@@ -39,7 +39,7 @@ function drawBackdrop(c, t) {
     c.restore();
   }
   text(c, 'KITEFALL CURLING', 56, 36, 34, '#ffffff');
-  text(c, '10 ENDS · 16 STONES AN END · 6 SHOT CALLS · 4 AI SKIPS · HAMMER + FREE-GUARD RULES',
+  text(c, '10 ENDS · 16 STONES AN END · 6 SHOT CALLS · 4 AI SKIPS · HOUSE ZOOM · COUNTING ORDER · REPLAY',
        58, 66, 14.5, '#9fd8e8', 'left', 600);
 }
 
@@ -238,8 +238,84 @@ function drawBottomBar(c, state) {
   wg.addColorStop(0, '#3ec6b8'); wg.addColorStop(0.6, '#ffc24a'); wg.addColorStop(1, '#ff6b4a');
   rr(c, mx, y + 28, Math.max(20, mw * frac), 20, 10); c.fillStyle = wg; c.fill();
   text(c, String(Math.round(state.weight)), mx + mw + 26, y + 38, 20, '#ffffff', 'center', 900);
+  // Spin (curl direction) indicator: Q/E flips the handle turn.
+  const spinLabel = state.spin < 0 ? '⟲ CURL LEFT (Q/E)' : state.spin > 0 ? '⟳ CURL RIGHT (Q/E)' : '— NO CURL (Q/E)';
+  rr(c, mx + mw + 48, y + 12, 150, 26, 9);
+  c.fillStyle = 'rgba(255,194,74,0.18)'; c.fill();
+  c.strokeStyle = '#ffc24a'; c.lineWidth = 1.5; c.stroke();
+  text(c, spinLabel, mx + mw + 123, y + 25, 11.5, '#ffc24a', 'center', 800);
   text(c, state.muted ? 'M SOUND OFF' : 'M SOUND · R REPLAY · ←→ AIM · S SWEEP',
        1224, y + 52, 11.5, '#9fd8e8', 'right', 600);
+}
+
+// Stones currently counting, closest first: the leader's stones that sit
+// nearer the button than the opponent's best. Numbered on the sheet and in
+// the zoom so the score of the end reads at a glance, mid-throw included.
+export function countingStones(state) {
+  const inPlay = state.stones.filter((s) => inHouse(s))
+    .sort((a, b) => distToButton(a) - distToButton(b));
+  if (!inPlay.length) return [];
+  const leader = inPlay[0].team;
+  const out = [];
+  for (const s of inPlay) { if (s.team !== leader) break; out.push(s); }
+  return out;
+}
+
+function drawCountingBadges(c, state) {
+  countingStones(state).forEach((s, i) => {
+    c.beginPath(); c.arc(s.x + STONE_R - 2, s.y - STONE_R + 2, 10, 0, 7);
+    c.fillStyle = '#ffc24a'; c.fill();
+    c.strokeStyle = '#8a5a00'; c.lineWidth = 2; c.stroke();
+    text(c, String(i + 1), s.x + STONE_R - 2, s.y - STONE_R + 3, 12, '#5a3c00', 'center', 900);
+  });
+}
+
+// House zoom: a magnified inset of the rings at the hack end of the sheet,
+// so a freeze or a measure call can be read without squinting. Stones keep
+// their counting numbers; the button crosshair marks dead centre.
+function drawHouseZoom(c, state) {
+  const cx = 176, cy = 214, R = 86, zoom = R / HOUSE.rings[0];
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = 14; c.shadowOffsetY = 4;
+  c.beginPath(); c.arc(cx, cy, R + 6, 0, 7); c.fillStyle = '#0d2c42'; c.fill();
+  c.restore();
+  c.save();
+  c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
+  const ringCols = ['#2f7fc4', '#ffffff', '#e2483d', '#ffffff'];
+  HOUSE.rings.forEach((r, i) => {
+    c.beginPath(); c.arc(cx, cy, r * zoom, 0, 7);
+    c.fillStyle = ringCols[i]; c.fill();
+  });
+  c.strokeStyle = 'rgba(18,58,82,0.55)'; c.lineWidth = 1.5; c.setLineDash([5, 4]);
+  c.beginPath(); c.moveTo(cx - R, cy); c.lineTo(cx + R, cy);
+  c.moveTo(cx, cy - R); c.lineTo(cx, cy + R); c.stroke(); c.setLineDash([]);
+  const counting = countingStones(state);
+  for (const s of state.stones) {
+    if (s.out) continue;
+    const zx = cx + (s.x - HOUSE.x) * zoom, zy = cy + (s.y - HOUSE.y) * zoom;
+    if (Math.hypot(zx - cx, zy - cy) > R + STONE_R * zoom) continue;
+    c.beginPath(); c.arc(zx, zy, STONE_R * zoom, 0, 7);
+    c.fillStyle = '#dfe9ee'; c.fill();
+    c.strokeStyle = '#5d7686'; c.lineWidth = 1.5; c.stroke();
+    c.beginPath(); c.arc(zx, zy, STONE_R * zoom * 0.55, 0, 7);
+    c.fillStyle = TEAMS[s.team].stone; c.fill();
+    const n = counting.indexOf(s);
+    if (n >= 0) {
+      c.beginPath(); c.arc(zx + 8, zy - 8, 8, 0, 7);
+      c.fillStyle = '#ffc24a'; c.fill(); c.strokeStyle = '#8a5a00'; c.stroke();
+      text(c, String(n + 1), zx + 8, zy - 7, 10, '#5a3c00', 'center', 900);
+    }
+  }
+  c.beginPath(); c.arc(cx, cy, 3.5, 0, 7); c.fillStyle = '#123a52'; c.fill();
+  c.restore();
+  c.beginPath(); c.arc(cx, cy, R + 6, 0, 7);
+  c.strokeStyle = '#ffc24a'; c.lineWidth = 3; c.stroke();
+  const label = counting.length
+    ? `ZOOM · ${TEAMS[counting[0].team].short} COUNTING ×${counting.length}`
+    : 'HOUSE ZOOM · EMPTY';
+  rr(c, cx - 88, cy + R + 12, 176, 24, 8);
+  c.fillStyle = 'rgba(8,30,48,0.85)'; c.fill();
+  text(c, label, cx, cy + R + 24, 11.5, '#ffc24a', 'center', 800);
 }
 
 function drawBanner(c, state) {
@@ -271,6 +347,8 @@ export function drawGame(c, state, t) {
     drawStone(c, { team: 0, x: HACK.x, y: HACK.y, angle: state.spin * 0.6, out: false }, false);
   }
   drawBrush(c, state);
+  drawCountingBadges(c, state);
+  drawHouseZoom(c, state);
   drawScoreboard(c, state);
   drawBottomBar(c, state);
   // Message line above the sheet's bottom edge.

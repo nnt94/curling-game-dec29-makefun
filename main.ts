@@ -1,4 +1,5 @@
-// KITEFALL CURLING — hand-in program (Node 22, standard library only).
+// KITEFALL CURLING v2 — hand-in program (Node 22, standard library only).
+// v2 adds the house-zoom inset, numbered counting stones and spin indicator.
 // Copies this repo's game/ and screenshots/ into the output directory
 // (MAKEFUN_OUTPUT_DIR outside the grader, /output inside it) and writes
 // dossier.json there with the vendored make.fun library, unchanged.
